@@ -57,12 +57,40 @@ switches the button off. 🌙
    green blink continues until the press is confirmed or no longer needed.
 5. Pressing BOOT when no plate is waiting to be cleared does nothing.
 
-## 🧰 What you need
+## 🧩 Hardware
 
-- ESP32-S3 SuperMini (the version with the WS2812 RGB LED on GPIO48)
-- A data USB-C cable for flashing
-- Bambuddy running on your network, with an API key
-- The printed box from [MakerWorld](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini)
+### 🛒 Parts
+
+- **ESP32-S3 SuperMini**, the version with the WS2812 RGB LED on GPIO48. Nothing else goes on
+  the board: no button, no LED, no resistors.
+- A **data USB-C cable** for flashing.
+- **Bambuddy** running on your network, with an API key.
+
+### 🖨️ Printed box
+
+The box is on [MakerWorld](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini).
+It holds the bare board: a flexure pad in the lid presses BOOT, and a white window in the lid sits
+over the RGB LED.
+
+- PLA. The flexure hinge and the snap fit are sized for PLA.
+- The box prints on its floor, the lid upside down, without supports.
+- The icons, the Bambuddy logo and the LED window are colour inlays in the top layers of the lid.
+  Keep the window a light colour, or the LED will be hard to see.
+- Assembled size: 24.2 x 29.5 x 8.3 mm.
+
+### 🔧 Assembly
+
+1. Flash the board (see [Flashing](#flashing)) and check that the LED lights up.
+2. Put the board in the box with the USB-C port in the opening.
+3. Press the lid on until it clicks.
+4. Press the pad: you should feel the BOOT button click.
+
+### 🔋 Power
+
+- Any USB port works: the printer's own USB port, or a USB charger next to it.
+- Flashing needs a data cable. Once the board is configured, a charge-only cable is enough.
+
+<a id="flashing"></a>
 
 ## 🔌 Flashing
 
@@ -156,7 +184,7 @@ It gives each printer a simple shop-floor control that is easy to see, quick to 
   - [Run without auto-start](#run-without-auto-start)
 - [Web GUI](#web-gui)
 - [Release Packaging](#release-packaging)
-- [Hardware](#hardware)
+- [Hardware (ESP32-C3 build)](#hardware-esp32-c3-build)
   - [Purchased Parts](#purchased-parts)
   - [Printed Parts](#printed-parts)
   - [Wiring Notes](#wiring-notes)
@@ -340,7 +368,7 @@ Build an application bundle locally with:
 python scripts/build_ota_bundle.py --version 0.2.0 --output dist/bambutton-ota.json
 ```
 
-## Hardware
+## Hardware (ESP32-C3 build)
 
 ### Purchased Parts
 
