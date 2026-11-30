@@ -14,7 +14,7 @@ This fork runs Bambutton on a bare **ESP32-S3 SuperMini** with no external parts
 is nothing to wire or solder: flash the board, put it in a small printed box with a flexure button
 over BOOT, and plug it into the printer's USB port.
 
-The printable box (lids with one or two buttons) is on MakerWorld: MAKERWORLD_LINK
+The printable box (lids with one or two buttons) is on MakerWorld: <https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini>
 
 Everything below this section is the upstream documentation for the ESP32-C3 build with an
 external LED button; it still applies to that build, which this fork keeps working.
