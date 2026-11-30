@@ -8,7 +8,7 @@ No wiring, no soldering, no extra parts.
 ![Bambuddy](https://img.shields.io/badge/works%20with-Bambuddy-00AE42)
 [![MakerWorld](https://img.shields.io/badge/print%20the%20box-MakerWorld-00AE42)](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini)
 
-![Bambutton in use on a P1S](assets/inuse.png)
+![Two Bambutton S3 boxes: check-mark and clear-plate icons](assets/bambutton-s3.jpg)
 
 A fork of [Bambutton](https://github.com/EdwardChamberlain/Bambutton) by Edward Chamberlain.
 The board's own **BOOT button** is the plate-clear button 🔘 and its onboard **RGB LED** shows the
