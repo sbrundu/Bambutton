@@ -1,7 +1,6 @@
-# 🟢 Bambutton S3
+# Bambutton S3 – Bambuddy plate-clear button for the ESP32-S3 SuperMini
 
-**A plate-clear button for [Bambuddy](https://github.com/maziggy/bambuddy) on a single ESP32-S3 SuperMini.**
-No wiring, no soldering, no extra parts.
+One board, works with [Bambuddy](https://github.com/maziggy/bambuddy). No wiring, no soldering, no extra parts.
 
 ![ESP32-S3 SuperMini](https://img.shields.io/badge/board-ESP32--S3%20SuperMini-E7352C?logo=espressif&logoColor=white)
 ![MicroPython](https://img.shields.io/badge/MicroPython-1.28-2B2728?logo=micropython&logoColor=white)
