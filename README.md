@@ -1,74 +1,111 @@
-# Bambutton
-A physical plate-clear button for Bambuddy
+# 🟢 Bambutton S3
+
+**A plate-clear button for [Bambuddy](https://github.com/maziggy/bambuddy) on a single ESP32-S3 SuperMini.**
+No wiring, no soldering, no extra parts.
+
+![ESP32-S3 SuperMini](https://img.shields.io/badge/board-ESP32--S3%20SuperMini-E7352C?logo=espressif&logoColor=white)
+![MicroPython](https://img.shields.io/badge/MicroPython-1.28-2B2728?logo=micropython&logoColor=white)
+![Bambuddy](https://img.shields.io/badge/works%20with-Bambuddy-00AE42)
+[![MakerWorld](https://img.shields.io/badge/print%20the%20box-MakerWorld-00AE42)](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini)
 
 ![Bambutton in use on a P1S](assets/inuse.png)
 
-Bambutton turns a small ESP32-C3 board into a dedicated wireless control for your printer. The LED ring flashes to show when a plate needs clearing, and one button press marks the plate as clear in Bambuddy so the next queued job can be despatched automatically.
+A fork of [Bambutton](https://github.com/EdwardChamberlain/Bambutton) by Edward Chamberlain.
+The board's own **BOOT button** is the plate-clear button 🔘 and its onboard **RGB LED** shows the
+printer status 💡. Flash it, put it in the printed box, plug it into the printer's USB port.
 
-It gives each printer a simple shop-floor control that is easy to see, quick to press, and smoother than opening the Bambuddy interface every time.
+## ✨ Highlights
 
-## This fork: everything on one ESP32-S3 SuperMini
+- 🔘 **BOOT is the button**: a flexure pad in the lid presses it, nothing to wire.
+- 🌈 **RGB status LED** with a colour for every printer state.
+- ⚡ **Instant updates** over Bambuddy's websocket, with polling as fallback.
+- 📶 **Tolerant of a flaky Wi-Fi**: DNS fallback, and no red alarm for a single failed request.
+- 🌡️ **Runs cooler**: Wi-Fi power saving, about 74 °C → 49 °C on my board.
+- 🖨️ **Printable box** on [MakerWorld](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini).
 
-This fork runs Bambutton on a bare **ESP32-S3 SuperMini** with no external parts. The board's own
-**BOOT button** is the plate-clear button and its onboard **WS2812 RGB LED** shows the status. There
-is nothing to wire or solder: flash the board, put it in a small printed box with a flexure button
-over BOOT, and plug it into the printer's USB port.
+## 🚦 LED colour code
 
-The printable box (lids with one or two buttons) is on MakerWorld: <https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini>
+The LED shows the first state in this list that applies:
 
-Everything below this section is the upstream documentation for the ESP32-C3 build with an
-external LED button; it still applies to that build, which this fork keeps working.
+| | LED | Meaning |
+|:-:|---|---|
+| 🔴 | red, solid | Wi-Fi down |
+| 🔴 | red, fast blink | Bambuddy unreachable for more than 30 s, or the configuration is incomplete |
+| ⚫ | off | printer not connected to Bambuddy |
+| 🟢 | green, fast blink | BOOT pressed, waiting for Bambuddy to confirm |
+| 🟠 | orange, fade in and out (1 s up, 1 s down, 0.25 s dark) | **plate to clear**: clear it and press BOOT |
+| 🔵 | blue, slow fade (2 s up, 2 s down, 0.5 s dark) | printing (`PREPARE`, `SLICING`, `RUNNING`, `PAUSE`) |
+| 🟢 | green, solid | idle, printer chamber light on |
+| ⚫ | off | idle, printer chamber light off |
 
-### How it works
+The idle LED follows the printer's chamber light, so switching the light off at night also
+switches the button off. 🌙
 
-1. At boot the board joins your Wi-Fi. If it cannot, it opens the setup access point described in
+## ⚙️ How it works
+
+1. 📶 At boot the board joins your Wi-Fi. If it cannot, it opens the setup access point described in
    [Web GUI](#web-gui).
-2. It follows the printer through Bambuddy. With `"api": {"push": true}` it opens Bambuddy's
+2. 👀 It follows the printer through Bambuddy. With `"api": {"push": true}` it opens Bambuddy's
    websocket (`POST /auth/ws-token`, then `/api/v1/ws`) and receives the printer status as soon as
    it changes; while the stream is alive, polling is skipped. If the stream drops or stays silent
    for 60 s, the board falls back to polling `/printers/{id}/status` every
    `poll_interval_seconds` and retries the stream every 30 s. Without `push` it only polls.
-3. When a print finishes and Bambuddy reports `awaiting_plate_clear`, the LED fades orange.
-4. Clear the plate and press BOOT. The LED blinks green fast while the board sends the plate-clear
+3. 🟠 When a print finishes and Bambuddy reports `awaiting_plate_clear`, the LED fades orange.
+4. 🔘 Clear the plate and press BOOT. The LED blinks green fast while the board sends the plate-clear
    request to Bambuddy; when Bambuddy confirms, the LED goes to the idle colour and the next queued
    job can start. If the request fails, the board checks the printer status and retries; the
    green blink continues until the press is confirmed or no longer needed.
 5. Pressing BOOT when no plate is waiting to be cleared does nothing.
 
-### LED colour code
+## 🧰 What you need
 
-The LED shows the first state in this list that applies:
+- ESP32-S3 SuperMini (the version with the WS2812 RGB LED on GPIO48)
+- A data USB-C cable for flashing
+- Bambuddy running on your network, with an API key
+- The printed box from [MakerWorld](https://makerworld.com/en/models/3720326-bambutton-s3-button-box-for-esp32-s3-supermini)
 
-| State | LED |
-|---|---|
-| Wi-Fi down | red, solid |
-| Bambuddy unreachable for more than 30 s, or the configuration is incomplete | red, fast blink |
-| Printer not connected to Bambuddy | off |
-| BOOT pressed, waiting for Bambuddy to confirm | green, fast blink |
-| Plate to clear: clear it and press BOOT | orange, fade in and out (1 s up, 1 s down, 0.25 s dark) |
-| Printing (`PREPARE`, `SLICING`, `RUNNING`, `PAUSE`) | blue, slow fade (2 s up, 2 s down, 0.5 s dark) |
-| Idle, printer chamber light on | green, solid |
-| Idle, printer chamber light off | off |
+## 🔌 Flashing
 
-The idle LED follows the printer's chamber light, so switching the light off at night also
-switches the button off.
+> [!WARNING]
+> The release setup assistant and the web page's OTA update install the upstream ESP32-C3 release:
+> do not use them with this fork. This fork's files are also larger than the OTA bundle limit
+> (98,304 bytes), which is why `tests/test_validate_ota_bundle.py` fails. Flash over USB.
 
-### What changes compared to upstream
+1. Set up the Python environment as in [Manual Flashing](#manual-flashing).
+2. Download MicroPython for the S3 (`ESP32_GENERIC_S3`, tested with v1.28.0) from
+   <https://micropython.org/download/ESP32_GENERIC_S3/>.
+3. Connect the board with a data USB cable. If it does not show up as a serial port, hold BOOT,
+   press and release RST, then release BOOT to enter the bootloader.
+4. Erase the flash and write MicroPython (replace the port and the file name with yours):
 
-- **ESP32-S3 support.** The firmware detects the S3 at runtime and accepts its usable GPIOs
-  (0-18, 21, 38-48; 19 and 20 are USB, 26-37 are flash and PSRAM). On the ESP32-C3 nothing changes.
-- **RGB status LED** (`led.type: "neopixel"`), animated in its own thread so network requests do
-  not freeze it.
-- **Websocket push** from Bambuddy (opt-in), described above.
-- **Lighter HTTP client** for `http://` URLs, built on `recv()`: `urequests`' `readline()` blocked
-  the interpreter for about 310 ms per request.
-- **More tolerant of a flaky network**: the last good DNS answer is reused when a lookup fails, and
-  one failed request no longer turns the LED red; only 30 s without any answer does.
-- **Runs cooler**: Wi-Fi power saving and 11 dBm TX power. On my board the chip went from about
-  74 °C to about 49 °C.
-- **Timing in the log**: each press prints `Plate clear took N ms, resolved: True|False`.
+   ```bash
+   python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX erase_flash
+   python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX write_flash -z 0x0 ESP32_GENERIC_S3-<version>.bin
+   ```
 
-### Configuration
+5. Prepare `micro/config.json` as described in [Configuration](#configuration) below, then copy
+   the application and reset the board:
+
+   ```bash
+   python scripts/push_micro.py --clean --device /dev/tty.usbmodemXXXX
+   ```
+
+To update the code later without losing the settings on the board, back the configuration up
+first, because `--clean` replaces it:
+
+```bash
+python scripts/grab_config.py --device /dev/tty.usbmodemXXXX
+python scripts/push_micro.py --clean --no-reset --device /dev/tty.usbmodemXXXX
+mpremote connect /dev/tty.usbmodemXXXX cp "grabbed configs/<backup>.json" :config.json + reset
+```
+
+🪵 To read the logs, open the serial port at 115200 baud (for example `mpremote connect <port> repl`),
+press Ctrl-C twice and then Ctrl-D for a soft reboot. Each press logs
+`Plate clear took N ms, resolved: True|False`.
+
+<a id="configuration"></a>
+
+## 🛠️ Configuration
 
 Start from [`micro/config_s3_supermini_example.json`](micro/config_s3_supermini_example.json): copy
 it to `micro/config.json` and fill in the Wi-Fi network, the Bambuddy API URL and key, the printer
@@ -86,42 +123,30 @@ ID and a web password. Fields added by this fork:
 
 The web page edits the Wi-Fi, API, printer and pin settings and keeps the fields above as they are.
 
-### Flashing the S3 SuperMini
+## 🔀 What changes compared to upstream
 
-The release setup assistant and the web page's OTA update install the upstream ESP32-C3 release, so
-they cannot be used for this fork. This fork's files are also larger than the OTA bundle limit
-(98,304 bytes), which is why `tests/test_validate_ota_bundle.py` fails. Flash over USB instead:
+- **ESP32-S3 support.** The firmware detects the S3 at runtime and accepts its usable GPIOs
+  (0-18, 21, 38-48; 19 and 20 are USB, 26-37 are flash and PSRAM). On the ESP32-C3 nothing changes.
+- **RGB status LED** (`led.type: "neopixel"`), animated in its own thread so network requests do
+  not freeze it.
+- **Websocket push** from Bambuddy (opt-in), described above.
+- **Lighter HTTP client** for `http://` URLs, built on `recv()`: `urequests`' `readline()` blocked
+  the interpreter for about 310 ms per request.
+- **More tolerant of a flaky network**: the last good DNS answer is reused when a lookup fails, and
+  one failed request no longer turns the LED red; only 30 s without any answer does.
+- **Runs cooler**: Wi-Fi power saving and 11 dBm TX power. On my board the chip went from about
+  74 °C to about 49 °C.
 
-1. Set up the Python environment as in [Manual Flashing](#manual-flashing).
-2. Download MicroPython for the S3 (`ESP32_GENERIC_S3`, tested with v1.28.0) from
-   <https://micropython.org/download/ESP32_GENERIC_S3/>.
-3. Connect the board with a data USB cable. If it does not show up as a serial port, hold BOOT,
-   press and release RST, then release BOOT to enter the bootloader.
-4. Erase the flash and write MicroPython (replace the port and the file name with yours):
+---
 
-   ```bash
-   python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX erase_flash
-   python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX write_flash -z 0x0 ESP32_GENERIC_S3-<version>.bin
-   ```
+# 📚 Upstream documentation (ESP32-C3 build)
 
-5. Prepare `micro/config.json` as described in [Configuration](#configuration), then copy the
-   application and reset the board:
+Everything below is the original Bambutton documentation for the ESP32-C3 build with an external
+LED button. It still applies to that build, which this fork keeps working.
 
-   ```bash
-   python scripts/push_micro.py --clean --device /dev/tty.usbmodemXXXX
-   ```
+Bambutton turns a small ESP32-C3 board into a dedicated wireless control for your printer. The LED ring flashes to show when a plate needs clearing, and one button press marks the plate as clear in Bambuddy so the next queued job can be despatched automatically.
 
-To update the code later without losing the settings on the board, back the configuration up
-first, because `--clean` replaces it:
-
-```bash
-python scripts/grab_config.py --device /dev/tty.usbmodemXXXX
-python scripts/push_micro.py --clean --no-reset --device /dev/tty.usbmodemXXXX
-mpremote connect /dev/tty.usbmodemXXXX cp "grabbed configs/<backup>.json" :config.json + reset
-```
-
-To read the logs, open the serial port at 115200 baud (for example `mpremote connect <port> repl`),
-press Ctrl-C twice and then Ctrl-D for a soft reboot.
+It gives each printer a simple shop-floor control that is easy to see, quick to press, and smoother than opening the Bambuddy interface every time.
 
 ## Contents
 
