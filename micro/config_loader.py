@@ -62,17 +62,30 @@ _STRING_FIELDS = {
     "wifi": ("ssid", "password", "hostname", "ap_password"),
     "api": ("base_url", "key"),
     "button": ("pull", "trigger"),
+    "led": ("type", "order"),
     "web": ("password",),
 }
 _NUMBER_FIELDS = {
     "wifi": ("timeout_seconds",),
     "api": ("request_timeout_seconds",),
     "printer": ("poll_interval_seconds",),
-    "led": ("pin", "flash_interval_ms"),
+    "led": ("pin", "flash_interval_ms", "brightness"),
     "button": ("pin", "debounce_ms"),
 }
 _KNOWN_SECTIONS = tuple(DEFAULT_CONFIG.keys())
-_SUPPORTED_GPIO_PINS = tuple(range(14)) + (20, 21)
+_C3_GPIO_PINS = tuple(range(14)) + (20, 21)
+# ESP32-S3: 19/20 are native USB, 22-25 do not exist, 26-37 are flash/PSRAM.
+_S3_GPIO_PINS = tuple(range(19)) + (21,) + tuple(range(38, 49))
+
+
+def _running_on_s3():
+    try:
+        return "ESP32S3" in os.uname().machine
+    except AttributeError:
+        return False
+
+
+_SUPPORTED_GPIO_PINS = _S3_GPIO_PINS if _running_on_s3() else _C3_GPIO_PINS
 MAX_API_REQUEST_TIMEOUT_SECONDS = 10
 _FIELD_RANGES = {
     ("wifi", "timeout_seconds"): (1, 120),
@@ -81,11 +94,14 @@ _FIELD_RANGES = {
     ("api", "request_timeout_seconds"): (1, MAX_API_REQUEST_TIMEOUT_SECONDS),
     ("printer", "poll_interval_seconds"): (1, 3600),
     ("led", "flash_interval_ms"): (10, 60000),
+    ("led", "brightness"): (1, 255),
     ("button", "debounce_ms"): (0, 5000),
 }
 _ALLOWED_VALUES = {
     ("button", "pull"): ("", "none", "up", "down"),
     ("button", "trigger"): ("rising", "falling", "both"),
+    ("led", "type"): ("gpio", "neopixel"),
+    ("led", "order"): ("grb", "rgb"),
 }
 
 
@@ -296,7 +312,7 @@ def validate_config(config):
         pin = config.get(section, {}).get("pin")
         if pin is not None and pin not in _SUPPORTED_GPIO_PINS:
             raise ValueError(
-                "{}.pin must be a GPIO supported by the shipped ESP32-C3 firmware"
+                "{}.pin must be a GPIO usable on this board"
                 .format(section)
             )
 

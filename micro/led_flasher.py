@@ -1,5 +1,75 @@
+import time
+
 from machine import Pin
 from periodic_timer import PeriodicTimer
+
+OFF = (0, 0, 0)
+RED = (255, 0, 0)
+ORANGE = (255, 60, 0)
+BLUE = (0, 0, 255)
+GREEN = (0, 255, 0)
+SOLID = 0
+BLINK = 1
+PULSE = 2  # fade in, fade out, then PULSE_PAUSE_MS dark
+PULSE_PAUSE_MS = 250
+
+
+class RgbStatusLed:
+    """Single WS2812 driven by state_fn() -> (color, mode, period_ms[, pause_ms])."""
+
+    def __init__(self, pin_number, state_fn, brightness=64, rgb_order=False):
+        import neopixel
+
+        self._pixel = neopixel.NeoPixel(Pin(pin_number, Pin.OUT), 1)
+        if rgb_order:
+            self._pixel.ORDER = (0, 1, 2, 3)
+        self._state_fn = state_fn
+        self._brightness = brightness
+        self._shown = None
+
+    def start(self):
+        # A thread keeps animating while the main loop waits in socket recv;
+        # machine.Timer callbacks would stall for the whole HTTP request.
+        import _thread
+
+        _thread.start_new_thread(self._run, ())
+
+    def _run(self):
+        while True:
+            try:
+                self._tick()
+            except Exception:
+                pass
+            time.sleep_ms(20)
+
+    def on(self):
+        pass
+
+    def _tick(self):
+        state = self._state_fn()
+        color, mode, period = state[:3]
+        pause = state[3] if len(state) > 3 else PULSE_PAUSE_MS
+        level = 255
+        if mode != SOLID:
+            phase = time.ticks_ms() % period
+            half = period // 2
+            if mode == BLINK:
+                level = 255 if phase < half else 0
+            else:
+                ramp_ms = (period - pause) // 2
+                if phase >= 2 * ramp_ms:
+                    ramp = 0
+                elif phase < ramp_ms:
+                    ramp = phase
+                else:
+                    ramp = 2 * ramp_ms - phase
+                level = ramp * 255 // ramp_ms
+                level = level * level // 255
+        shown = tuple(c * level * self._brightness // 65025 for c in color)
+        if shown != self._shown:
+            self._shown = shown
+            self._pixel[0] = shown
+            self._pixel.write()
 
 
 class LedFlasher:

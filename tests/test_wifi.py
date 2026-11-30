@@ -21,7 +21,7 @@ def load_wifi_module(
     current_time_ms = 0
 
     class FakeWLAN:
-        PM_NONE = "pm-none"
+        PM_POWERSAVE = "pm-powersave"
 
         def __init__(self, interface):
             self.interface = interface
@@ -97,7 +97,7 @@ def test_connect_sets_default_hostname_before_activating_wifi(monkeypatch):
     assert events[:4] == [
         ("hostname", "bambutton"),
         ("active", True),
-        ("config", {"pm": "pm-none"}),
+        ("config", {"pm": "pm-powersave", "txpower": 11}),
         ("connect", "ssid", "password"),
     ]
 
@@ -108,7 +108,7 @@ def test_connect_disables_wifi_power_management(monkeypatch):
 
     wlan = wifi.connect()
 
-    assert wlan.config_calls == [{"pm": "pm-none"}]
+    assert wlan.config_calls == [{"pm": "pm-powersave", "txpower": 11}]
 
 
 def test_connect_uses_configured_hostname(monkeypatch):

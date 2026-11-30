@@ -1,0 +1,35 @@
+{
+  "wifi": {
+    "ssid": "YOUR WIFI SSID",
+    "password": "YOUR WIFI PASSWORD",
+    "hostname": "bambutton",
+    "timeout_seconds": 10,
+    "ap_password": "bambutton"
+  },
+  "api": {
+    "base_url": "http://<BAMBUDDY_IP>:<BAMBUDDY_PORT>/api/v1",
+    "key": "YOUR API KEY",
+    "request_timeout_seconds": 5,
+    "push": true
+  },
+  "printer": {
+    "id": 1,
+    "poll_interval_seconds": 10
+  },
+  "led": {
+    "pin": 48,
+    "type": "neopixel",
+    "order": "rgb",
+    "brightness": 80,
+    "flash_interval_ms": 250
+  },
+  "button": {
+    "pin": 0,
+    "debounce_ms": 150,
+    "pull": "up",
+    "trigger": "falling"
+  },
+  "web": {
+    "password": "change-this-password"
+  }
+}

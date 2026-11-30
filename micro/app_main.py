@@ -18,6 +18,13 @@ PENDING_BUTTON_PRESS = False
 BUTTON_PRESS_NEEDS_RECONCILIATION = False
 BUTTON_PRESS_RETRY_AT_MS = None
 CHAMBER_LIGHT_IS_ON = True
+BAMBUDDY_FAILING = False
+LAST_BAMBUDDY_OK_MS = None
+BAMBUDDY_GRACE_MS = 30_000
+status_stream = None
+PRINTER_CONNECTED = True
+PRINTER_IS_PRINTING = False
+ACTIVE_PRINT_STATES = ("PREPARE", "SLICING", "RUNNING", "PAUSE")
 PRINTER_STATUS_UPDATE_REQUIRED = True
 network = None
 BUTTON_PRESS_RETRY_DELAY_MS = 5_000
@@ -38,14 +45,59 @@ def should_flash_plate_clear():
 # If a request or the networking stack blocks, the board will reboot.
 watchdog = machine.WDT(timeout=60_000)
 
+
+def bambuddy_reachable():
+    # One slow or failed request is not an outage: show red only after
+    # BAMBUDDY_GRACE_MS without any successful answer or live push stream.
+    if status_stream is not None and status_stream.alive():
+        return True
+    if LAST_BAMBUDDY_OK_MS is None:
+        return False
+    return not BAMBUDDY_FAILING or time.ticks_diff(
+        time.ticks_ms(), LAST_BAMBUDDY_OK_MS) < BAMBUDDY_GRACE_MS
+
+
+def mark_bambuddy_ok():
+    global BAMBUDDY_FAILING, LAST_BAMBUDDY_OK_MS
+    BAMBUDDY_FAILING = False
+    LAST_BAMBUDDY_OK_MS = time.ticks_ms()
+
+
 # -- Initialize LED flasher ---
-flasher = led_flasher.LedFlasher(
-    pin_number=config["led"]["pin"],
-    should_flash=should_flash_plate_clear,
-    interval_ms=config["led"]["flash_interval_ms"],
-    inactive_value=lambda: CHAMBER_LIGHT_IS_ON,
-    fast_should_flash=should_flash_connection_failure,
-)
+def rgb_led_state():
+    L = led_flasher
+    if network is None or not network.is_connected():
+        return L.RED, L.SOLID, 0
+    if not bambuddy_reachable():
+        return L.RED, L.BLINK, 250
+    if not PRINTER_CONNECTED:
+        return L.OFF, L.SOLID, 0
+    if PENDING_BUTTON_PRESS:
+        return L.GREEN, L.BLINK, 250
+    if should_flash_plate_clear():
+        return L.ORANGE, L.PULSE, 2250
+    if PRINTER_IS_PRINTING:
+        return L.BLUE, L.PULSE, 4500, 500
+    if CHAMBER_LIGHT_IS_ON:
+        return L.GREEN, L.SOLID, 0
+    return L.OFF, L.SOLID, 0
+
+
+if config["led"].get("type", "gpio") == "neopixel":
+    flasher = led_flasher.RgbStatusLed(
+        pin_number=config["led"]["pin"],
+        state_fn=rgb_led_state,
+        brightness=config["led"].get("brightness", 64),
+        rgb_order=config["led"].get("order", "grb") == "rgb",
+    )
+else:
+    flasher = led_flasher.LedFlasher(
+        pin_number=config["led"]["pin"],
+        should_flash=should_flash_plate_clear,
+        interval_ms=config["led"]["flash_interval_ms"],
+        inactive_value=lambda: CHAMBER_LIGHT_IS_ON,
+        fast_should_flash=should_flash_connection_failure,
+    )
 flasher.start()
 
 
@@ -103,10 +155,58 @@ api = bambuddy_api.BambuddyAPI(
 )
 
 
+# Push updates from Bambuddy's websocket; polling is the fallback.
+if (
+    printer_api_ready
+    and config["api"].get("push") is True
+    and config["api"]["base_url"].startswith("http://")
+):
+    import api as api_module
+
+    status_stream = api_module.StatusStream(
+        config["api"]["base_url"], config["api"]["key"], config["printer"]["id"]
+    )
+STREAM_RETRY_MS = 30_000
+last_stream_attempt_ms = time.ticks_add(time.ticks_ms(), -STREAM_RETRY_MS)
+
+
 # --- Setup Polling Loop ---
 def IRQ_printer_update_tick():
     global PRINTER_STATUS_UPDATE_REQUIRED
+    if status_stream is not None and status_stream.alive():
+        return
     PRINTER_STATUS_UPDATE_REQUIRED = True
+
+
+def handle_status_stream():
+    global last_stream_attempt_ms
+    if status_stream.sock is not None and not status_stream.alive():
+        status_stream.close()
+        print("Bambuddy push silent for 60 s; reconnecting")
+        last_stream_attempt_ms = time.ticks_add(time.ticks_ms(), -STREAM_RETRY_MS)
+    if status_stream.sock is None:
+        if time.ticks_diff(time.ticks_ms(), last_stream_attempt_ms) < STREAM_RETRY_MS:
+            return
+        last_stream_attempt_ms = time.ticks_ms()
+        try:
+            status_stream.connect(config["api"]["request_timeout_seconds"])
+            print("Bambuddy push connected")
+        except Exception as exc:
+            print("Bambuddy push unavailable:", exc)
+            return
+    try:
+        data = status_stream.poll()
+    except Exception as exc:
+        status_stream.close()
+        print("Bambuddy push dropped:", exc)
+        return
+    if data is not None:
+        apply_printer_status(data)
+        mark_bambuddy_ok()
+        print(
+            "Push: awaiting plate clear:", PRINTER_AWAITING_PLATE_CLEAR,
+            "Chamber light is on:", CHAMBER_LIGHT_IS_ON,
+        )
 
 
 poll_timer = periodic_timer.PeriodicTimer(
@@ -154,8 +254,13 @@ def handle_pending_button_press():
             if not PENDING_BUTTON_PRESS:
                 return
 
+        started_ms = time.ticks_ms()
         outcome = with_network_connection(
             lambda: api.clear_plate_with_reconciliation(config["printer"]["id"])
+        )
+        print(
+            "Plate clear took", time.ticks_diff(time.ticks_ms(), started_ms),
+            "ms, resolved:", outcome["resolved"],
         )
         if outcome["status"] is not None:
             apply_printer_status(outcome["status"])
@@ -184,9 +289,12 @@ def handle_pending_button_press():
 def apply_printer_status(response):
     global PRINTER_AWAITING_PLATE_CLEAR, CHAMBER_LIGHT_IS_ON
     global PENDING_BUTTON_PRESS, BUTTON_PRESS_NEEDS_RECONCILIATION
+    global PRINTER_CONNECTED, PRINTER_IS_PRINTING
 
     PRINTER_AWAITING_PLATE_CLEAR = response["awaiting_plate_clear"]
     CHAMBER_LIGHT_IS_ON = response["chamber_light"]
+    PRINTER_CONNECTED = response.get("connected", True)
+    PRINTER_IS_PRINTING = response.get("state") in ACTIVE_PRINT_STATES
     if PENDING_BUTTON_PRESS:
         if PRINTER_AWAITING_PLATE_CLEAR:
             BUTTON_PRESS_NEEDS_RECONCILIATION = False
@@ -196,7 +304,7 @@ def apply_printer_status(response):
 
 
 def handle_printer_status_update():
-    global PRINTER_STATUS_UPDATE_REQUIRED
+    global PRINTER_STATUS_UPDATE_REQUIRED, BAMBUDDY_FAILING
 
     if not printer_api_ready:
         PRINTER_STATUS_UPDATE_REQUIRED = False
@@ -207,6 +315,7 @@ def handle_printer_status_update():
             lambda: api.get_printer_status(config["printer"]["id"])
         )
         apply_printer_status(response)
+        mark_bambuddy_ok()
 
         print(
             "Printer awaiting plate clear:",
@@ -216,6 +325,7 @@ def handle_printer_status_update():
         )
 
     except Exception as exc:
+        BAMBUDDY_FAILING = True
         print("Failed to fetch printer status:", exc)
 
     PRINTER_STATUS_UPDATE_REQUIRED = False
@@ -284,6 +394,13 @@ while True:
         and PRINTER_STATUS_UPDATE_REQUIRED
     ):
         handle_printer_status_update()
+
+    if (
+        status_stream is not None
+        and not restart_requested
+        and network.is_connected()
+    ):
+        handle_status_stream()
 
     # Confirm only after services have initialized and the first complete main
     # loop pass has run. An early runtime exception or watchdog reset remains

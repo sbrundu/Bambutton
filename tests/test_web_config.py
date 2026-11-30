@@ -108,7 +108,7 @@ def test_blank_web_password_keeps_existing_value_and_submitted_password_updates_
     [
         ("hostname", "bad name", "Hostname may contain only letters, numbers, and hyphens."),
         ("api_base_url", "new-host:8000", "API base URL must start with http:// or https:// and contain no spaces."),
-        ("led_pin", "22", "LED pin must be between 0 and 21."),
+        ("led_pin", "22", "LED pin is not a usable GPIO on this board."),
         ("button_pin", "5", "LED pin and button pin must be different."),
     ],
 )

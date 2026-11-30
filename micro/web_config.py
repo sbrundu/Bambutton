@@ -636,8 +636,8 @@ def _parse_int(value, label):
 
 def _parse_pin(value, label):
     pin = _parse_int(value, label)
-    if pin < 0 or pin > 21:
-        raise ValueError("{} must be between 0 and 21.".format(label))
+    if pin not in config_loader._SUPPORTED_GPIO_PINS:
+        raise ValueError("{} is not a usable GPIO on this board.".format(label))
     return pin
 
 

@@ -41,8 +41,9 @@ class WiFi:
         # Set this before activating the interface so DHCP and mDNS can use it.
         network.hostname(self.hostname)
         self.wlan.active(True)
-        # self.wlan.config(txpower=8.5)
-        self.wlan.config(pm=network.WLAN.PM_NONE)
+        # Cooler S3: PM_NONE at 20 dBm kept the chip at 74 C. 11 dBm still
+        # answered 6/6 requests at -76 dBm RSSI in testing.
+        self.wlan.config(pm=network.WLAN.PM_POWERSAVE, txpower=11)
 
         if not self.wlan.isconnected():
             print("Connecting to Wi-Fi:", self.ssid)

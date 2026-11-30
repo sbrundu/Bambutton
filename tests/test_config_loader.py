@@ -147,7 +147,7 @@ def test_config_validation_reports_the_invalid_field():
 @pytest.mark.parametrize("section", ("led", "button"))
 @pytest.mark.parametrize("pin", (14, 15, 16, 17, 18, 19))
 def test_gpio_pins_missing_from_shipped_firmware_are_rejected(section, pin):
-    with pytest.raises(ValueError, match="supported by the shipped ESP32-C3"):
+    with pytest.raises(ValueError, match="usable on this board"):
         config_loader.validate_config({section: {"pin": pin}})
 
 
@@ -196,3 +196,42 @@ def test_station_psk_64_digit_hex_is_allowed_but_ap_password_is_not():
 
 def test_ap_password_maximum_supported_length_is_accepted():
     config_loader.validate_config({"wifi": {"ap_password": "a" * 63}})
+
+
+@pytest.mark.parametrize("pin", (0, 48))
+def test_s3_onboard_button_and_rgb_led_pins_are_accepted_on_s3(monkeypatch, pin):
+    monkeypatch.setattr(config_loader, "_SUPPORTED_GPIO_PINS", config_loader._S3_GPIO_PINS)
+    config_loader.validate_config({"led": {"pin": pin, "type": "neopixel"}})
+
+
+@pytest.mark.parametrize("pin", (19, 20, 30, 35))
+def test_s3_usb_flash_and_psram_pins_are_rejected_on_s3(monkeypatch, pin):
+    monkeypatch.setattr(config_loader, "_SUPPORTED_GPIO_PINS", config_loader._S3_GPIO_PINS)
+    with pytest.raises(ValueError, match="led.pin"):
+        config_loader.validate_config({"led": {"pin": pin}})
+
+
+def test_rgb_led_pin_is_rejected_on_c3():
+    with pytest.raises(ValueError, match="led.pin"):
+        config_loader.validate_config({"led": {"pin": 48}})
+
+
+@pytest.mark.parametrize(
+    "led",
+    (
+        {"type": "rgb"},
+        {"order": "bgr"},
+        {"brightness": 0},
+        {"brightness": 256},
+        {"brightness": "high"},
+    ),
+)
+def test_invalid_rgb_led_settings_are_rejected(led):
+    with pytest.raises(ValueError, match="led"):
+        config_loader.validate_config({"led": led})
+
+
+def test_neopixel_led_settings_are_accepted():
+    config_loader.validate_config(
+        {"led": {"type": "neopixel", "order": "rgb", "brightness": 80}}
+    )
