@@ -41,10 +41,12 @@ The LED shows the first state in this list that applies:
 The idle LED follows the printer's chamber light, so switching the light off at night also
 switches the button off. 🌙
 
+<a id="how-it-works"></a>
+
 ## ⚙️ How it works
 
-1. 📶 At boot the board joins your Wi-Fi. If it cannot, it opens the setup access point described in
-   [Web GUI](#web-gui).
+1. 📶 At boot the board joins your Wi-Fi. If it cannot, it opens a setup access point (see
+   [Web page](#web-page)).
 2. 👀 It follows the printer through Bambuddy. With `"api": {"push": true}` it opens Bambuddy's
    websocket (`POST /auth/ws-token`, then `/api/v1/ws`) and receives the printer status as soon as
    it changes; while the stream is alive, polling is skipped. If the stream drops or stays silent
@@ -95,31 +97,50 @@ over the RGB LED.
 ## 🔌 Flashing
 
 > [!WARNING]
-> The release setup assistant and the web page's OTA update install the upstream ESP32-C3 release:
-> do not use them with this fork. This fork's files are also larger than the OTA bundle limit
-> (98,304 bytes), which is why `tests/test_validate_ota_bundle.py` fails. Flash over USB.
+> Flash this fork over USB only. Do not use the upstream setup assistant or the **Check official
+> release** button on the board's web page: both install the upstream ESP32-C3 release over this
+> fork. This fork's files are also larger than the OTA bundle limit (98,304 bytes), which is why
+> `tests/test_validate_ota_bundle.py` fails.
 
-1. Set up the Python environment as in [Manual Flashing](#manual-flashing).
-2. Download MicroPython for the S3 (`ESP32_GENERIC_S3`, tested with v1.28.0) from
+### 1. Install the tools
+
+You need Python 3 and a data USB-C cable.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+### 2. Write MicroPython
+
+1. Download MicroPython for the S3 (`ESP32_GENERIC_S3`, tested with v1.28.0) from
    <https://micropython.org/download/ESP32_GENERIC_S3/>.
-3. Connect the board with a data USB cable. If it does not show up as a serial port, hold BOOT,
-   press and release RST, then release BOOT to enter the bootloader.
-4. Erase the flash and write MicroPython (replace the port and the file name with yours):
+2. Connect the board. If it does not show up as a serial port, hold BOOT, press and release RST,
+   then release BOOT to enter the bootloader.
+3. Erase the flash and write MicroPython (replace the port and the file name with yours):
 
    ```bash
    python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX erase_flash
    python -m esptool --chip esp32s3 --port /dev/tty.usbmodemXXXX write_flash -z 0x0 ESP32_GENERIC_S3-<version>.bin
    ```
 
-5. Prepare `micro/config.json` as described in [Configuration](#configuration) below, then copy
-   the application and reset the board:
+### 3. Copy the application
 
-   ```bash
-   python scripts/push_micro.py --clean --device /dev/tty.usbmodemXXXX
-   ```
+Prepare `micro/config.json` as described in [Configuration](#configuration), then copy the
+application and the configuration and reset the board:
 
-To update the code later without losing the settings on the board, back the configuration up
-first, because `--clean` replaces it:
+```bash
+python scripts/push_micro.py --clean --device /dev/tty.usbmodemXXXX
+```
+
+`mpremote` usually finds the port on its own; pass `--device` when it does not.
+
+### Updating
+
+`--clean` wipes the board, configuration included. Back the configuration up first, then copy it
+back:
 
 ```bash
 python scripts/grab_config.py --device /dev/tty.usbmodemXXXX
@@ -127,37 +148,76 @@ python scripts/push_micro.py --clean --no-reset --device /dev/tty.usbmodemXXXX
 mpremote connect /dev/tty.usbmodemXXXX cp "grabbed configs/<backup>.json" :config.json + reset
 ```
 
-🪵 To read the logs, open the serial port at 115200 baud (for example `mpremote connect <port> repl`),
-press Ctrl-C twice and then Ctrl-D for a soft reboot. Each press logs
-`Plate clear took N ms, resolved: True|False`.
+`grab_config.py` saves a timestamped copy in `grabbed configs/`, which Git ignores because it
+contains your Wi-Fi password and API key. Keep these files private.
+
+To change only the configuration:
+
+```bash
+mpremote cp micro/config.json :
+mpremote reset
+```
+
+### Logs
+
+🪵 Open the serial port at 115200 baud (for example `mpremote connect <port> repl`), press Ctrl-C
+twice and then Ctrl-D for a soft reboot. Each press logs `Plate clear took N ms, resolved: True|False`.
+
+To run the application from your computer instead of auto-starting it on the board:
+
+```bash
+python scripts/push_micro.py --clean --no-main
+python scripts/run_main.py
+```
 
 <a id="configuration"></a>
 
 ## 🛠️ Configuration
 
-Start from [`micro/config_s3_supermini_example.json`](micro/config_s3_supermini_example.json): copy
-it to `micro/config.json` and fill in the Wi-Fi network, the Bambuddy API URL and key, the printer
-ID and a web password. Fields added by this fork:
+Copy [`micro/config_s3_supermini_example.json`](micro/config_s3_supermini_example.json) to
+`micro/config.json` and fill in:
 
-| Field | Value on the S3 SuperMini | Meaning |
+| Field | What to put |
+|---|---|
+| `wifi.ssid`, `wifi.password` | your 2.4 GHz Wi-Fi network |
+| `wifi.hostname` | the board's name on the network, also used as the setup access point name |
+| `api.base_url` | `http://<bambuddy-host>:<port>/api/v1` |
+| `api.key` | a Bambuddy API key |
+| `printer.id` | the printer's ID in Bambuddy |
+| `web.password` | password of the board's web page (user `admin`) |
+
+The S3-specific fields are already set in the example:
+
+| Field | Value | Meaning |
 |---|---|---|
 | `led.pin` | `48` | GPIO of the onboard WS2812 |
-| `led.type` | `"neopixel"` | `"gpio"` (default) drives a plain LED as upstream |
+| `led.type` | `"neopixel"` | RGB LED; `"gpio"` drives a plain LED instead |
 | `led.order` | `"rgb"` | colour order of the WS2812; default `"grb"`. On my board red and green were swapped with `"grb"`: if the idle light shows red, switch it |
 | `led.brightness` | `80` | 1-255 |
 | `button.pin` | `0` | BOOT button |
 | `button.pull` / `button.trigger` | `"up"` / `"falling"` | BOOT pulls GPIO0 to ground when pressed |
 | `api.push` | `true` | use Bambuddy's websocket; omit or `false` to poll only |
 
-The web page edits the Wi-Fi, API, printer and pin settings and keeps the fields above as they are.
+<a id="web-page"></a>
+
+## 🌐 Web page
+
+📡 If the board cannot join the Wi-Fi, it opens its own access point, named after
+`wifi.hostname`, with the password in `wifi.ap_password` (`bambutton` by default). Connect to it
+and open `http://192.168.4.1/`.
+
+Once the board is on your Wi-Fi, open its hostname or IP address. Log in as `admin` with
+`web.password`. The page edits the Wi-Fi, Bambuddy API, printer and pin settings, can load the
+printer list from Bambuddy, and has a debug page with the runtime state (secrets are never shown).
+It keeps the S3-specific fields as they are.
 
 ## 🔀 What changes compared to upstream
 
 - **ESP32-S3 support.** The firmware detects the S3 at runtime and accepts its usable GPIOs
-  (0-18, 21, 38-48; 19 and 20 are USB, 26-37 are flash and PSRAM). On the ESP32-C3 nothing changes.
+  (0-18, 21, 38-48; 19 and 20 are USB, 26-37 are flash and PSRAM).
 - **RGB status LED** (`led.type: "neopixel"`), animated in its own thread so network requests do
   not freeze it.
-- **Websocket push** from Bambuddy (opt-in), described above.
+- **Websocket push** from Bambuddy (opt-in), described in [How it works](#how-it-works).
 - **Lighter HTTP client** for `http://` URLs, built on `recv()`: `urequests`' `readline()` blocked
   the interpreter for about 310 ms per request.
 - **More tolerant of a flaky network**: the last good DNS answer is reused when a lookup fails, and
@@ -165,260 +225,18 @@ The web page edits the Wi-Fi, API, printer and pin settings and keeps the fields
 - **Runs cooler**: Wi-Fi power saving and 11 dBm TX power. On my board the chip went from about
   74 °C to about 49 °C.
 
----
-
-# 📚 Upstream documentation (ESP32-C3 build)
-
-Everything below is the original Bambutton documentation for the ESP32-C3 build with an external
-LED button. It still applies to that build, which this fork keeps working.
-
-Bambutton turns a small ESP32-C3 board into a dedicated wireless control for your printer. The LED ring flashes to show when a plate needs clearing, and one button press marks the plate as clear in Bambuddy so the next queued job can be despatched automatically.
-
-It gives each printer a simple shop-floor control that is easy to see, quick to press, and smoother than opening the Bambuddy interface every time.
-
-## Contents
-
-- [Flashing Tool](#flashing-tool)
-- [Manual Flashing](#manual-flashing)
-  - [Configure the board](#configure-the-board)
-  - [Run without auto-start](#run-without-auto-start)
-- [Web GUI](#web-gui)
-- [Release Packaging](#release-packaging)
-- [Hardware (ESP32-C3 build)](#hardware-esp32-c3-build)
-  - [Purchased Parts](#purchased-parts)
-  - [Printed Parts](#printed-parts)
-  - [Wiring Notes](#wiring-notes)
-
-## Flashing Tool
-
-For the simplest setup, download the [latest release](https://github.com/EdwardChamberlain/Bambutton/releases/latest)
-and run the Bambutton setup assistant. It detects the connected ESP32-C3 automatically, flashes the bundled
-MicroPython firmware and application files, and offers two setup modes:
-
-- **Web GUI setup** flashes the board without a saved configuration. Configure
-  it from the board's web page after flashing.
-- **Config-based setup** flashes an existing `config.json`. The assistant can
-  save an example configuration for you to edit first. Enable **Randomise
-  hostname for each board** to append a fresh four-character suffix to the
-  configured hostname for each flash, which avoids hostname conflicts when
-  provisioning multiple boards from the same file.
-
-The release tool does not require Python, `mpremote`, or `esptool`. Connect the
-board with a data-capable USB cable before starting the flash.
-
-To run the assistant from source during development:
+## 🧪 Development
 
 ```bash
-python -m pip install -r requirements.txt
-python src/bambutton_config_gui.py
+python -m pip install -e ".[dev]"
+python -m pytest -q
+flake8 micro tests
 ```
 
-## Manual Flashing
+The three tests in `tests/test_validate_ota_bundle.py` fail on purpose: this fork's files are
+larger than the OTA bundle limit.
 
-Use this route for development or when you prefer the command line. You need
-Python, a data-capable USB cable, and an ESP32-C3 connected over USB.
+## 🙏 Credits
 
-Create and activate a virtual environment, then install the flashing tools:
-
-```bash
-python -m venv .venv
-```
-
-On macOS or Linux, activate it with:
-
-```bash
-source .venv/bin/activate
-```
-
-On Windows PowerShell, activate it with:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Then install the flashing tools:
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-### Configure the board
-
-Edit `micro/config.json` with the Wi-Fi network, Bambuddy API URL and key, the
-printer ID, and any hardware pin changes. The default wiring is GPIO 3 for the
-LED and GPIO 4 for the button. `micro/config_example.json` is a clean template
-if you need one.
-
-Erase the board, flash the bundled ESP32-C3 MicroPython firmware, and copy the
-application files:
-
-```bash
-python -m esptool --chip esp32c3 --port /dev/tty.usbmodemXXXX erase_flash
-python -m esptool --chip esp32c3 --port /dev/tty.usbmodemXXXX write_flash -z 0x0 firmware/ESP32_GENERIC_C3-20260406-v1.28.0.bin
-python scripts/push_micro.py --clean
-```
-
-Replace `/dev/tty.usbmodemXXXX` with the board's serial port. `mpremote` can
-usually find the port automatically; if it cannot, pass it to the copy script:
-
-```bash
-python scripts/push_micro.py --clean --device /dev/tty.usbmodemXXXX
-```
-
-The copy script resets the board when it finishes. To update only the
-configuration later:
-
-```bash
-mpremote cp micro/config.json :
-mpremote reset
-```
-
-The repository includes a firmware image for the ESP32-C3 Generic board. Check
-the [latest MicroPython ESP32-C3 release](https://micropython.org/download/ESP32_GENERIC_C3/)
-if you want to use a newer compatible image.
-
-### Grab the board configuration
-
-To back up the connected board's current `config.json` with `mpremote`, run:
-
-```bash
-python scripts/grab_config.py
-```
-
-If automatic port detection is unavailable, select the device explicitly:
-
-```bash
-python scripts/grab_config.py --device /dev/tty.usbmodemXXXX
-```
-
-The script prints the saved path in the repository's `grabbed configs` folder,
-which it creates automatically. Each capture has a timestamp and a unique
-suffix, so earlier downloads are preserved. The output location is the same
-when the script is invoked from another working directory. Failed downloads
-are removed.
-
-Grabbing a configuration leaves the files on the board and `micro/config.json`
-unchanged. Downloaded configurations contain credentials, so `grabbed configs`
-is ignored by Git. Keep these backups private.
-
-### Run without auto-start
-
-To copy support files without installing `main.py` as the board's auto-starting
-application, then run it from the host:
-
-```bash
-python scripts/push_micro.py --clean --no-main
-python scripts/run_main.py
-```
-
-Pass `--device /dev/tty.usbmodemXXXX` to either script when automatic port
-detection is unavailable.
-
-## Web GUI
-
-After flashing with Web GUI setup, the board starts a setup access point when it
-cannot connect to configured Wi-Fi. Connect to the board's wifi (for
-example, `bambutton-ABCD`) with and use username `admin`, password `bambutton`, then open
-`http://192.168.4.1/`. Enter the Wi-Fi, Bambuddy API,
-printer, and pin settings and choose **Save and restart**.
-
-Once connected to Wi-Fi, open the board's hostname or assigned IP address. The
-page can load printers from Bambuddy and update the board without USB. The debug page reports
-runtime state without exposing secrets.
-
-### Application updates
-
-The web page's application update section can check the latest official release
-or stage a local `bambutton-ota.json` bundle. Updates are written to the
-inactive application slot, verified using file sizes and SHA-256 hashes, and
-activated by a crash-safe append-only slot pointer. The previous slot is retained until
-the new application confirms a healthy boot, so interrupted transfers and failed
-restarts roll back automatically. Wi-Fi, API, printer, and web settings remain
-in `config.json` and are never part of an application update.
-
-The first OTA-capable installation must be flashed over USB so the stable
-bootloader and migration code are installed. The USB helper stages the complete
-runtime before installing the boot hook, preserves an existing legacy
-`main.py`, and migrates the application into slot A on the next boot. Full
-MicroPython firmware updates still require USB flashing.
-
-## Release Packaging
-
-Package versions are derived from Git tags via `hatch-vcs`. A tag beginning with
-`v` starts the GitHub release workflow:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The workflow attaches Windows and macOS setup-tool archives, the verified
-`bambutton-ota.json` application bundle, plus a Python wheel and source
-distribution. To build the Python distribution locally:
-
-```bash
-python -m pip install ".[dev]"
-python -m build
-```
-
-Build an application bundle locally with:
-
-```bash
-python scripts/build_ota_bundle.py --version 0.2.0 --output dist/bambutton-ota.json
-```
-
-## Hardware (ESP32-C3 build)
-
-### Purchased Parts
-
-- [ESP32-C3 Super Mini](https://www.aliexpress.com/item/1005008805263277.html?spm=a2g0o.order_list.order_list_main.5.61041802T9J6qU)
-- [LED Button](https://www.aliexpress.com/item/1005004920346156.html?) - select the **16 mm, 3-6V momentary** option. The case and assembly instructions are designed for this button size.
-
-### Printed Parts
-
-The top and bottom housing files are available on [makerworld](https://makerworld.com/en/models/2747607-bambutton-on-machine-bambuddy-plate-tracking).
-
-These parts are designed to fit the hardware listed above.
-
-You can print the housing in any colour or material you like. I found it useful to apply a small piece of double-sided tape to the ESP32-C3 board to hold it in place during assembly.
-
-The small alignment holes are designed to accept short pieces of 1.75 mm filament (6 mm should do it!), which can be used as simple dowel pins to align the top and bottom halves.
-
-The housing can be secured with 4 × M3×12 cap head bolts. These may not be required if the filament dowels are a tight enough fit.
-
-I have also included a printed tool for doing up the M16 nut on the button as otherwise it is a bit difficult!
-
-### Wiring Notes
-
-The default configuration matches this final wiring:
-
-```text
-GPIO3 -> LED -> GND
-GPIO4 -> button -> 3V3
-```
-
-Use GPIO numbers, not physical pin positions.
-
-#### Button wiring:
-- Connect one side of the momentary switch to GPIO 4 or your configured pin.
-- Connect the other side of the switch to 3V3.
-- The firmware enables the ESP32-C3 internal pull-down, so the button reads low when idle and high when pressed.
-- The interrupt is configured for the rising edge, so it triggers on button press.
-
-#### LED wiring:
-- The LED output defaults to GPIO 3.
-- Wire GPIO 3 to the LED anode through a suitable current-limiting resistor, then wire the LED cathode to GND.
-- If wiring the LED inside the external button, connect it only according to the button's voltage/current requirements.
-- Do not feed 5V into an ESP32-C3 GPIO. ESP32-C3 GPIO is 3.3V logic.
-- If the button LED needs more current than a GPIO can safely provide, drive it through a transistor/MOSFET instead of directly from the GPIO.
-
-> Note: When Wi-Fi is unavailable, the LED blinks at twice the plate-clear alert rate to show the connection failure. When connected, its standby state is tied to the printer's chamber light state, so turning off the printer light turns off the standby light on the button.
-
-#### Power and USB:
-
-- Use a data-capable USB cable for programming. Charge-only USB cables will power the board but will not appear to `mpremote`.
-- Power the ESP32-C3 from USB during setup and flashing.
-- Disconnect power before changing wiring.
-- Once configured a "power only" cable will be ok as no data is transferred.
-- You can power this from the P1S internal USB port.
+Based on [Bambutton](https://github.com/EdwardChamberlain/Bambutton) by Edward Chamberlain, which
+runs on an ESP32-C3 with an external LED button.
